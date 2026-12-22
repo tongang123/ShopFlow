@@ -1,12 +1,16 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, Minus, Package, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import StoreLayout from '../../Layouts/StoreLayout';
 import { formatPrice } from '../../lib/format';
 
 export default function Cart({ items, total_cents, has_issues }) {
+    const { errors } = usePage().props;
+
     function updateQuantity(item, nextQty) {
         if (nextQty < 1) return;
-        router.patch(`/cart/items/${item.id}`, { quantity: nextQty }, { preserveScroll: true });
+        const clampedQty = item.product && nextQty > item.product.stock ? item.product.stock : nextQty;
+        if (clampedQty < 1) return;
+        router.patch(`/cart/items/${item.id}`, { quantity: clampedQty }, { preserveScroll: true });
     }
 
     function removeItem(item) {
@@ -39,6 +43,12 @@ export default function Cart({ items, total_cents, has_issues }) {
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div className="lg:col-span-2 space-y-4">
+                        {errors?.quantity && (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                                {errors.quantity}
+                            </div>
+                        )}
+
                         {has_issues && (
                             <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                                 <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
@@ -88,9 +98,18 @@ export default function Cart({ items, total_cents, has_issues }) {
                                         </p>
                                     )}
                                     {item.exceeds_stock && (
-                                        <p className="text-xs font-medium text-amber-700 mt-1">
-                                            Only {item.product.stock} left in stock.
-                                        </p>
+                                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                                            <p className="text-xs font-medium text-amber-700">
+                                                Only {item.product.stock} left in stock.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateQuantity(item, item.product.stock)}
+                                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+                                            >
+                                                Adjust to {item.product.stock}
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
 

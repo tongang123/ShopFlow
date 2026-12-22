@@ -118,4 +118,56 @@ class AdminProductTest extends TestCase
         $this->assertSame(3300, $orderItem->unit_price_cents);
         $this->assertSame(6600, $orderItem->line_total_cents);
     }
+
+    public function test_admin_update_keeps_old_image_and_cleans_up_new_image_if_db_update_fails(): void
+    {
+        Storage::fake('public');
+
+        $admin = User::factory()->admin()->create();
+        $oldPath = $this->fakePng('keep-me.png')->store('products', 'public');
+        $product = Product::factory()->create(['image_path' => $oldPath]);
+
+        Product::updating(function () {
+            throw new \RuntimeException('Simulated DB failure');
+        });
+
+        try {
+            $this->withoutExceptionHandling();
+            $this->expectException(\RuntimeException::class);
+
+            $this->actingAs($admin)->patch("/admin/products/{$product->id}", [
+                'category_id' => $product->category_id,
+                'name' => 'Should Fail',
+                'slug' => $product->slug,
+                'description' => 'Updated description',
+                'price' => '50.00',
+                'stock' => 5,
+                'is_active' => true,
+                'image' => $this->fakePng('orphan.png'),
+            ]);
+        } finally {
+            Product::flushEventListeners();
+            Storage::disk('public')->assertExists($oldPath);
+            $this->assertSame([$oldPath], Storage::disk('public')->files('products'));
+        }
+    }
+
+    public function test_admin_can_update_product_when_slug_key_is_omitted(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $product = Product::factory()->create(['name' => 'Old Name', 'slug' => 'old-name']);
+
+        $this->actingAs($admin)
+            ->patch("/admin/products/{$product->id}", [
+                'category_id' => $product->category_id,
+                'name' => 'Brand New Name',
+                'description' => 'Updated description',
+                'price' => '19.99',
+                'stock' => 7,
+                'is_active' => true,
+            ])
+            ->assertRedirect('/admin/products');
+
+        $this->assertSame('brand-new-name', $product->fresh()->slug);
+    }
 }

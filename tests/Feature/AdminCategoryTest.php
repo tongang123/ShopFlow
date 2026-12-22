@@ -66,4 +66,19 @@ class AdminCategoryTest extends TestCase
 
         $this->assertDatabaseHas('categories', ['id' => $category->id]);
     }
+
+    public function test_admin_can_update_category_when_slug_key_is_omitted(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $category = Category::factory()->create(['name' => 'Old Cat', 'slug' => 'old-cat']);
+
+        $this->actingAs($admin)
+            ->patch("/admin/categories/{$category->id}", [
+                'name' => 'New Cat Name',
+                'description' => 'Updated',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('new-cat-name', $category->fresh()->slug);
+    }
 }

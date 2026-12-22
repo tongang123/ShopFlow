@@ -73,6 +73,7 @@ class CheckoutController extends Controller
         $order = DB::transaction(function () use ($user, $validated): Order {
             $cartItems = CartItem::where('user_id', $user->id)
                 ->orderBy('id')
+                ->lockForUpdate()
                 ->get();
 
             if ($cartItems->isEmpty()) {
@@ -83,6 +84,7 @@ class CheckoutController extends Controller
 
             $productIds = $cartItems->pluck('product_id')->unique()->sort()->values()->all();
             $products = Product::whereIn('id', $productIds)
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
@@ -144,7 +146,15 @@ class CheckoutController extends Controller
                 ]);
             }
 
-            CartItem::where('user_id', $user->id)->delete();
+            $deleted = CartItem::where('user_id', $user->id)
+                ->whereIn('id', $cartItems->pluck('id'))
+                ->delete();
+
+            if ($deleted !== $cartItems->count()) {
+                throw ValidationException::withMessages([
+                    'cart' => 'Your cart changed during checkout. Please review your cart and try again.',
+                ]);
+            }
 
             return $order;
         });

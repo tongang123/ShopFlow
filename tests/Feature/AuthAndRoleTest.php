@@ -94,4 +94,50 @@ class AuthAndRoleTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_customer_logging_in_after_visiting_admin_route_does_not_land_on_403(): void
+    {
+        $customer = User::factory()->customer()->create();
+
+        $this->get('/admin/dashboard')->assertRedirect('/login');
+
+        $this->post('/login', [
+            'email' => $customer->email,
+            'password' => 'password',
+        ])->assertRedirect('/');
+    }
+
+    public function test_admin_logging_in_after_visiting_customer_route_does_not_land_on_403(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->get('/cart')->assertRedirect('/login');
+
+        $this->post('/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+        ])->assertRedirect('/admin/dashboard');
+    }
+
+    public function test_login_is_rate_limited_after_five_failed_attempts(): void
+    {
+        $customer = User::factory()->customer()->create([
+            'email' => 'throttle@example.com',
+        ]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', [
+                'email' => $customer->email,
+                'password' => 'wrong-password',
+            ])->assertSessionHasErrors('email');
+        }
+
+        // 6th attempt even with valid password must be throttled
+        $this->post('/login', [
+            'email' => $customer->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+    }
 }

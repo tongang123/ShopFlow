@@ -66,16 +66,23 @@ class ProductController extends Controller
             $imagePath = $request->file('image')->store('products', 'public');
         }
 
-        Product::create([
-            'category_id' => $validated['category_id'],
-            'name' => $validated['name'],
-            'slug' => $this->uniqueSlug($validated['slug'] ?? $validated['name']),
-            'description' => $validated['description'],
-            'price_cents' => (int) round((float) $validated['price'] * 100),
-            'stock' => (int) $validated['stock'],
-            'is_active' => (bool) $validated['is_active'],
-            'image_path' => $imagePath,
-        ]);
+        try {
+            Product::create([
+                'category_id' => $validated['category_id'],
+                'name' => $validated['name'],
+                'slug' => $this->uniqueSlug(($validated['slug'] ?? null) ?: $validated['name']),
+                'description' => $validated['description'],
+                'price_cents' => (int) round((float) $validated['price'] * 100),
+                'stock' => (int) $validated['stock'],
+                'is_active' => (bool) $validated['is_active'],
+                'image_path' => $imagePath,
+            ]);
+        } catch (\Throwable $e) {
+            if ($imagePath) {
+                Storage::disk('public')->delete($imagePath);
+            }
+            throw $e;
+        }
 
         return redirect('/admin/products')->with('success', 'Product created.');
     }
@@ -91,26 +98,34 @@ class ProductController extends Controller
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
         $validated = $request->validated();
-        $imagePath = $product->image_path;
+        $oldImagePath = $product->image_path;
+        $newImagePath = null;
 
         if ($request->hasFile('image')) {
-            $newPath = $request->file('image')->store('products', 'public');
-            if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
-            }
-            $imagePath = $newPath;
+            $newImagePath = $request->file('image')->store('products', 'public');
         }
 
-        $product->update([
-            'category_id' => $validated['category_id'],
-            'name' => $validated['name'],
-            'slug' => $this->uniqueSlug($validated['slug'] ?: $validated['name'], $product->id),
-            'description' => $validated['description'],
-            'price_cents' => (int) round((float) $validated['price'] * 100),
-            'stock' => (int) $validated['stock'],
-            'is_active' => (bool) $validated['is_active'],
-            'image_path' => $imagePath,
-        ]);
+        try {
+            $product->update([
+                'category_id' => $validated['category_id'],
+                'name' => $validated['name'],
+                'slug' => $this->uniqueSlug(($validated['slug'] ?? null) ?: $validated['name'], $product->id),
+                'description' => $validated['description'],
+                'price_cents' => (int) round((float) $validated['price'] * 100),
+                'stock' => (int) $validated['stock'],
+                'is_active' => (bool) $validated['is_active'],
+                'image_path' => $newImagePath ?? $oldImagePath,
+            ]);
+        } catch (\Throwable $e) {
+            if ($newImagePath) {
+                Storage::disk('public')->delete($newImagePath);
+            }
+            throw $e;
+        }
+
+        if ($newImagePath && $oldImagePath) {
+            Storage::disk('public')->delete($oldImagePath);
+        }
 
         return redirect('/admin/products')->with('success', 'Product updated.');
     }

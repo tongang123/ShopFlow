@@ -29,7 +29,7 @@ class CartController extends Controller
         $items = $cartItems->map(function (CartItem $item) use (&$totalCents, &$hasIssues): array {
             $product = $item->product;
             $isUnavailable = ! $product || ! $product->is_active || $product->stock <= 0;
-            $exceedsStock = $product && $product->is_active && $item->quantity > $product->stock;
+            $exceedsStock = ! $isUnavailable && $item->quantity > $product->stock;
 
             if ($isUnavailable || $exceedsStock) {
                 $hasIssues = true;

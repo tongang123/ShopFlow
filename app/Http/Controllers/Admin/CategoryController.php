@@ -29,7 +29,7 @@ class CategoryController extends Controller
     public function store(StoreCategoryRequest $request): RedirectResponse
     {
         $validated = $request->validated();
-        $slug = $this->uniqueSlug($validated['slug'] ?? $validated['name']);
+        $slug = $this->uniqueSlug(($validated['slug'] ?? null) ?: $validated['name']);
 
         Category::create([
             'name' => $validated['name'],
@@ -43,7 +43,7 @@ class CategoryController extends Controller
     public function update(UpdateCategoryRequest $request, Category $category): RedirectResponse
     {
         $validated = $request->validated();
-        $slug = $this->uniqueSlug($validated['slug'] ?: $validated['name'], $category->id);
+        $slug = $this->uniqueSlug(($validated['slug'] ?? null) ?: $validated['name'], $category->id);
 
         $category->update([
             'name' => $validated['name'],

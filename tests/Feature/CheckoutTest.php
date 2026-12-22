@@ -131,4 +131,34 @@ class CheckoutTest extends TestCase
         $this->assertSame(0, Order::count());
         $this->assertSame(10, $first->fresh()->stock);
     }
+
+    public function test_checkout_aborts_atomically_if_cart_items_were_already_consumed_concurrently(): void
+    {
+        $customer = User::factory()->customer()->create();
+        $product = Product::factory()->create(['price_cents' => 2000, 'stock' => 5]);
+
+        CartItem::create([
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ]);
+
+        // Simulate a concurrent checkout consuming the cart rows before this transaction deletes them
+        Order::creating(function () use ($customer) {
+            CartItem::where('user_id', $customer->id)->delete();
+        });
+
+        try {
+            $this->actingAs($customer)->post('/checkout', [
+                'shipping_name' => 'Buyer',
+                'shipping_phone' => '555-0100',
+                'shipping_address' => '100 Main St',
+            ])->assertSessionHasErrors('cart');
+        } finally {
+            Order::flushEventListeners();
+        }
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(5, $product->fresh()->stock);
+    }
 }

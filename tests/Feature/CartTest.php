@@ -106,4 +106,28 @@ class CartTest extends TestCase
 
         $this->assertSame(1, $item->fresh()->quantity);
     }
+
+    public function test_out_of_stock_active_product_is_flagged_unavailable_without_contradictory_exceeds_stock(): void
+    {
+        $customer = User::factory()->customer()->create();
+        $product = Product::factory()->create(['stock' => 2, 'is_active' => true]);
+
+        CartItem::create([
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ]);
+
+        $product->update(['stock' => 0]);
+
+        $this->actingAs($customer)
+            ->get('/cart')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Store/Cart')
+                ->where('has_issues', true)
+                ->where('items.0.is_unavailable', true)
+                ->where('items.0.exceeds_stock', false)
+            );
+    }
 }
